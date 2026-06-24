@@ -1,37 +1,39 @@
-//! visio — full GPU UI tier.
-//! WebGPU via mach-core, node graph, WASM export, all modules.
+//! visio/main.zig — Arcis Visio tier entry point
+//! Full engine UI: Chat + Workbench + Workflow + Library + Terms + Naming
+//! Connects to Arcis server on 127.0.0.1:8080
 
-const std    = @import("std");
-const config = @import("config");
-const features = @import("../features.zig");
-const ApiClient  = @import("../ipc/api_client.zig").ApiClient;
-const ChatScreen = @import("../screens/chat.zig").ChatScreen;
-
-// Visio-exclusive modules
-const node_graph = if (config.node_graph) @import("../modules/node_graph.zig") else void;
-
-// All figura modules also available
-const animate   = if (config.animate)   @import("../modules/animate.zig")   else void;
-const net_stats = if (config.net_stats) @import("../modules/net_stats.zig") else void;
-const ping_mod  = if (config.ping)      @import("../modules/ping.zig")      else void;
+const std       = @import("std");
+const ApiClient = @import("../ipc/api_client.zig").ApiClient;
+const Nav       = @import("../modules/arcis_nav.zig").Nav;
+const features  = @import("../features.zig");
 
 pub fn main() !void {
     var gpa = std.heap.GeneralPurposeAllocator(.{}){};
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
-    // TODO: init mach-core window + WebGPU device
-    // const app = try mach.core.init(.{ .title = "zigllm", .width = 1280, .height = 800 });
+    var client = ApiClient.init(allocator, "127.0.0.1", 8080);
+    var nav    = Nav.init(allocator, &client, .visio);
+    defer nav.deinit();
 
-    var api  = ApiClient.init(allocator, "127.0.0.1", 8080);
-    var chat = try ChatScreen.init(allocator, &api);
-    defer chat.deinit();
+    std.debug.print("Arcis UI — Visio tier\n", .{});
+    std.debug.print("Tabs: {s}\n", .{nav.tabBar()});
+    std.debug.print("Arcis server reachable: {}\n", .{client.ping()});
 
-    std.debug.print("zigllm-ui visio — WebGPU init pending mach integration\n", .{});
+    // Initial render.
+    nav.goTo(.chat);
+    const frame = try nav.render();
+    defer allocator.free(frame);
+    std.debug.print("{s}\n", .{frame});
 
-    // Main loop placeholder until mach is wired
-    while (true) {
-        chat.tick();
-        std.time.sleep(16_666_667); // ~60fps
+    // Demo: cycle through all screens.
+    const screens = [_]@import("../modules/arcis_nav.zig").ScreenId{
+        .workbench, .workflow, .library, .terms, .naming,
+    };
+    for (screens) |s| {
+        nav.goTo(s);
+        const f = try nav.render();
+        defer allocator.free(f);
+        std.debug.print("{s}\n", .{f});
     }
 }

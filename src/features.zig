@@ -1,6 +1,6 @@
-//! Capability matrix for all three UI tiers.
-//! Compile-time flags come from build.zig via `config` options.
-//! Runtime probing detects actual hardware capabilities.
+//! features.zig — Capability matrix for all three Arcis UI tiers.
+//! Updated for Arcis Phase 13: added arcis_library, arcis_terms,
+//! arcis_naming, arcis_workflow, arcis_search modules.
 
 const std = @import("std");
 const config = @import("config");
@@ -16,11 +16,12 @@ pub const Module = enum {
     // figura-level
     ttf_font, vector, animate, composite, images,
     gpu, blur, audio_viz, touch, custom_theme, workbench,
+    arcis_workflow, arcis_search,
     // visio-only
     node_graph, wasm, diffusion_preview, multi_window,
+    arcis_library, arcis_terms, arcis_naming,
 };
 
-/// Compile-time check: is this module available at this tier?
 pub fn isAvailable(comptime tier: Tier, comptime module: Module) bool {
     return switch (tier) {
         .forma => switch (module) {
@@ -32,17 +33,17 @@ pub fn isAvailable(comptime tier: Tier, comptime module: Module) bool {
             else => false,
         },
         .figura => switch (module) {
-            .node_graph, .wasm, .diffusion_preview, .multi_window => false,
+            .node_graph, .wasm, .diffusion_preview, .multi_window,
+            .arcis_library, .arcis_terms, .arcis_naming => false,
             else => true,
         },
         .visio => true,
     };
 }
 
-/// Compile-time check: is this module enabled by build flags?
 pub fn isEnabled(comptime module: Module) bool {
     return switch (module) {
-        .bitmap_font        => true, // always present
+        .bitmap_font        => true,
         .a11y               => config.a11y,
         .net_stats          => config.net_stats,
         .color_depth        => config.color_depth,
@@ -70,28 +71,30 @@ pub fn isEnabled(comptime module: Module) bool {
         .touch              => config.touch,
         .custom_theme       => config.custom_theme,
         .workbench          => config.tier != .forma,
+        .arcis_workflow     => config.tier != .forma,
+        .arcis_search       => config.tier != .forma,
         .node_graph         => config.node_graph,
         .wasm               => config.wasm,
         .diffusion_preview  => config.diffusion,
         .multi_window       => config.multi_window,
+        .arcis_library      => config.tier == .visio,
+        .arcis_terms        => config.tier == .visio,
+        .arcis_naming       => config.tier == .visio,
     };
 }
 
-/// Runtime hardware capability detection
 pub const HardwareCaps = struct {
-    gpu_available:  bool = false,
-    drm_atomic:     bool = false,
-    multitouch:     bool = false,
-    high_dpi:       bool = false,
-    fb0_available:  bool = false,
-    vram_mb:        u32  = 0,
+    gpu_available: bool = false,
+    drm_atomic:    bool = false,
+    multitouch:    bool = false,
+    high_dpi:      bool = false,
+    fb0_available: bool = false,
+    vram_mb:       u32  = 0,
 
     pub fn probe() HardwareCaps {
         var caps = HardwareCaps{};
-        // /dev/fb0 check
         const fb = std.fs.openFileAbsolute("/dev/fb0", .{}) catch null;
         if (fb) |f| { f.close(); caps.fb0_available = true; }
-        // DRM check
         const drm = std.fs.openFileAbsolute("/dev/dri/card0", .{}) catch null;
         if (drm) |f| { f.close(); caps.gpu_available = true; }
         return caps;
