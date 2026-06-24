@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-forma:
+    name: Build forma (all options)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v1
+        with:
+          version: 0.14.0
+      - name: Build forma bare
+        run: zig build -Dui=forma -Doptimize=ReleaseSmall
+      - name: Build forma all options
+        run: >
+          zig build -Dui=forma -Doptimize=ReleaseSmall
+          -Da11y=true -Dnet_stats=true -Dcolor_depth=true
+          -Devdev_mouse=true -Dscrollback=true -Dnotify=true
+          -Dborder_style=true -Dtheme=true -Dclock=true
+          -Dscroll_indicator=true -Dkeyboard_shortcuts=true
+          -Dprofile=true -Dwrap_mode=true -Dping=true
+      - name: Check forma binary size (2MB limit)
+        run: zig build -Dui=forma -Doptimize=ReleaseSmall check-size
+
+  build-figura:
+    name: Build figura
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v1
+        with:
+          version: 0.14.0
+      - name: Build figura baseline
+        run: zig build -Dui=figura -Doptimize=ReleaseFast
+      - name: Build figura with modules
+        run: >
+          zig build -Dui=figura -Doptimize=ReleaseFast
+          -Dttf=true -Dvector=true -Danimate=true
+          -Dcomposite=true -Dnet_stats=true -Dping=true
+
+  build-visio:
+    name: Build visio
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v1
+        with:
+          version: 0.14.0
+      - name: Build visio baseline
+        run: zig build -Dui=visio -Doptimize=ReleaseFast
+      - name: Build visio all modules
+        run: zig build -Dui=visio -Dall=true -Doptimize=ReleaseFast
+
+  tier-guard:
+    name: Tier boundary enforcement
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v1
+        with:
+          version: 0.14.0
+      - name: Verify forma rejects ttf
+        run: |
+          if zig build -Dui=forma -Dttf=true 2>/dev/null; then
+            echo "ERROR: forma accepted ttf module — tier guard broken"
+            exit 1
+          fi
+          echo "Tier guard OK"
